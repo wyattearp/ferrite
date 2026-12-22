@@ -459,6 +459,9 @@ pub struct App {
     /// handled now (it never transmits: [`App::remote_tx_refused`]).
     pub(crate) rkeys: remote::RemoteKeys,
     pub(crate) remote_in: bool,
+    /// When a knob click woke a dark or dimmed screen: the rest of that click's events follow within [`lights::KNOB_WAKE_QUIET_MS`]
+    /// and change nothing ([`App::knob_quiet`]).
+    pub(crate) knob_woke: Option<u32>,
     /// LINK-82: the link's speaker mute (the RM-08's speaker amp held off, its USB sound card's streams untouched):
     /// set by the cable's session, it ends with that session, and at power-off (never saved).
     #[cfg(feature = "usb-head")]
@@ -679,6 +682,7 @@ impl App {
             help_part: 0,
             rkeys: remote::RemoteKeys::default(),
             remote_in: false,
+            knob_woke: None,
             #[cfg(feature = "usb-head")]
             speaker_off: false,
             cable_link: false,
@@ -1632,7 +1636,11 @@ impl App {
     /// Knob: +1 per click clockwise.
     pub fn knob(&mut self, d: i8, now: u32, store: &impl ChannelStore) {
         self.tick_keys(now, store);
+        if !self.remote_in && self.knob_quiet(now) {
+            return; // the rest of the click that woke the screen: its detent follows the wake step by a few ms
+        }
         if self.wake(now) && !self.remote_in {
+            self.knob_woke = Some(now);
             return; // a remote knob step (LINK-19) wakes and acts, as a remote key
         }
         self.last_input = now;

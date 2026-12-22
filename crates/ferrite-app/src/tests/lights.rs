@@ -408,3 +408,58 @@ fn keypad_light_off_while_keyed() {
         assert!(t.app.keypad_lit() && t.app.keypad_duty() > 0, "back after the unkey ({kl})");
     }
 }
+
+/// DISP-15.8 on the hardware: a click on a dark screen reaches the app as two events a few ms apart (the input task's wake
+/// step on the first pin change, then the decoder's detent once it is sampling fast again). Only the wake may happen: the
+/// detent that follows is part of the same click and must not change the channel.
+#[test]
+fn dark_knob_click_is_only_a_wake() {
+    let mut t = T::new();
+    t.app.set.backlight = 3; // 15 s
+    t.wait(16_000);
+    assert!(t.app.dark());
+    let f = t.freq();
+    t.knob(1); // the wake step
+    assert!(!t.app.dark());
+    t.t += 3;
+    t.knob(1); // the same click's detent, 3 ms later
+    assert_eq!(t.freq(), f, "one click on a dark screen only wakes it");
+}
+
+/// The same click turned the other way, and a few more ms in: still the same click.
+#[test]
+fn dark_knob_click_either_way_and_a_little_later() {
+    let mut t = T::new();
+    t.app.set.backlight = 3;
+    t.wait(16_000);
+    assert!(t.app.dark());
+    let f = t.freq();
+    t.knob(-1);
+    t.t += 40;
+    t.knob(-1);
+    t.t += 120;
+    t.knob(-1);
+    assert_eq!(t.freq(), f, "the events of one click, within the quiet window, change nothing");
+}
+
+/// What the quiet window must not touch: a step after the click is over acts, and so does every step on a lit screen.
+#[test]
+fn knob_quiet_window_ends_and_never_applies_when_lit() {
+    let mut t = T::new();
+    t.app.set.backlight = 3;
+    t.wait(16_000);
+    assert!(t.app.dark());
+    let f = t.freq();
+    t.knob(1);
+    t.t += 3;
+    t.knob(1); // the click's own detent: nothing
+    t.wait(600); // the click is over (and the screen is still lit: 15 s timeout)
+    t.knob(1);
+    assert_eq!(t.freq(), f + 1_250, "a later step acts");
+    // lit: quick steps all count
+    t.t += 5;
+    t.knob(1);
+    t.t += 5;
+    t.knob(1);
+    assert_eq!(t.freq(), f + 3 * 1_250, "quick steps on a lit screen all act");
+}

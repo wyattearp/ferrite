@@ -64,6 +64,9 @@ pub fn xfer_flash(now: u32) -> (bool, u32) {
     if t < FLASH_MS { (true, FLASH_MS - t) } else { (false, XFER_FLASH_MS - t) }
 }
 
+/// A knob click on a dark or dimmed screen reaches the app as the input task's wake step and, a few ms later, the decoder's
+/// detent; the events within this long after the wake step belong to the click and change nothing.
+pub(crate) const KNOB_WAKE_QUIET_MS: u32 = 300;
 /// A flash's length, and the two heartbeat periods.
 const FLASH_MS: u32 = 120; // DISP-21.2: 80 ms looked dim (Alex, Oct 22, 2026)
 const BEAT_MS: u32 = 5000;
@@ -229,6 +232,11 @@ impl App {
             self.lit &= !SWALLOW;
         }
         was
+    }
+
+    /// The rest of a knob click that woke the screen ([`KNOB_WAKE_QUIET_MS`]).
+    pub(crate) fn knob_quiet(&self, now: u32) -> bool {
+        self.knob_woke.is_some_and(|t| now.wrapping_sub(t) < KNOB_WAKE_QUIET_MS)
     }
 
     /// A key woke the screen and its presses are being ignored until it is let go.
